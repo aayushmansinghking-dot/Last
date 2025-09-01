@@ -1,0 +1,266 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>JP Residency Guest Registration</title>
+<style>
+  body { font-family: Arial, sans-serif; margin: 0; padding: 0; background: linear-gradient(to right, #1c1c1c, #3a3a3a); color: #fff; }
+  h1 { text-align: center; padding: 20px; font-weight: bold; }
+  .page { display: none; padding: 20px; }
+  .active { display: block; }
+  form { background: #222; padding: 20px; border-radius: 10px; }
+  label { display: block; margin-top: 10px; }
+  input, select, textarea { width: 100%; padding: 8px; margin-top: 5px; border-radius: 4px; border: none; }
+  button { margin-top: 15px; padding: 10px 15px; background: #007bff; border: none; color: #fff; border-radius: 6px; cursor: pointer; }
+  button:hover { background: #0056b3; }
+  table { width: 100%; border-collapse: collapse; margin-top: 20px; }
+  th, td { border: 1px solid #ccc; padding: 8px; text-align: center; color: #000; background: #fff; }
+  img { max-width: 200px; margin-top: 5px; }
+</style>
+</head>
+<body>
+<h1>JP Residency Guest Registration and Booking Form</h1>
+
+<!-- Home Page -->
+<div id="homePage" class="page active">
+  <button onclick="showPage('newRegistration')">New Registration</button>
+  <button onclick="showPage('alreadyRegistered')">Already Registered</button>
+  <button onclick="showPage('ownerLogin')">Owner Login</button>
+</div>
+
+<!-- New Registration Form -->
+<div id="newRegistration" class="page">
+<form id="registrationForm">
+<h2>New Registration</h2>
+
+<h3>Personal Information</h3>
+<label>Full Name: <input type="text" id="fullName" required></label>
+<label>Gender: 
+<select id="gender">
+  <option>Male</option>
+  <option>Female</option>
+  <option>Other</option>
+</select></label>
+<label>Mobile Number: <input type="text" id="phone"></label>
+<label>Email ID: <input type="text" id="email"></label>
+<label>Address: <textarea id="address"></textarea></label>
+<label>ID Type:
+<select id="idType">
+  <option>Aadhar Card</option>
+  <option>PAN Card</option>
+  <option>Passport</option>
+  <option>Driving Licence</option>
+</select></label>
+<label>ID Number: <input type="text" id="idNumber"></label>
+
+<h3>Room Details</h3>
+<label>Date of Living: <input type="date" id="dateOfLiving"></label>
+<label>No. of Guests:
+<select id="guests">
+  <option>1</option><option>2</option><option>3</option><option>4</option>
+</select></label>
+
+<h3>Payment Details</h3>
+<label>Room Rent Per Month: <input type="text" id="rent"></label>
+<label>Advance Paid: <input type="text" id="advance"></label>
+<label>Previous Electric Meter Reading: <input type="text" id="meter"></label>
+<label>Upload Aadhaar Card: <input type="file" id="aadhaarUpload"></label>
+<label>Upload Signature: <input type="file" id="signatureUpload"></label>
+
+<button type="button" onclick="submitRegistration()">Submit Details</button>
+</form>
+</div>
+
+<!-- Registration Confirmation -->
+<div id="registrationConfirm" class="page">
+<h2 id="welcomeUser"></h2>
+<p>Your registration number is: <strong id="regNumber"></strong></p>
+<label>Create Password: <input type="password" id="setPassword"></label>
+<button onclick="savePassword()">Save Password & Submit to Owner</button>
+</div>
+
+<!-- Already Registered Login -->
+<div id="alreadyRegistered" class="page">
+<h2>Already Registered</h2>
+<label>Registration Number: <input type="text" id="loginReg"></label>
+<label>Password: <input type="password" id="loginPass"></label>
+<button onclick="loginUser()">Login</button>
+<div id="userDashboard" style="display:none;">
+<h3>User Details</h3>
+<div id="userDetails"></div>
+<h3>Monthly Payments</h3>
+<table id="paymentsTable">
+  <thead><tr><th>Month</th><th>Rent</th><th>Status</th></tr></thead>
+  <tbody></tbody>
+</table>
+<button id="updateBtn" style="display:none;" onclick="updatePayments()">Update Changes</button>
+</div>
+</div>
+
+<!-- Owner Login -->
+<div id="ownerLogin" class="page">
+<h2>Owner Login</h2>
+<label>Password: <input type="password" id="ownerPass"></label>
+<button onclick="ownerLogin()">Login</button>
+<div id="allUsers" style="display:none;">
+<h3>All Users</h3>
+<div id="userDetails"></div>
+</div>
+</div>
+
+<!-- Firebase SDK -->
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/9.22.1/firebase-app.js";
+import { getDatabase, ref, set, child, get, update } from "https://www.gstatic.com/firebasejs/9.22.1/firebase-database.js";
+import { getStorage, ref as sref, uploadBytes, getDownloadURL } from "https://www.gstatic.com/firebasejs/9.22.1/firebase-storage.js";
+
+const firebaseConfig = {
+  apiKey: "AIzaSyB-e_jlc5bQHfoGZj75oHh-3Pf6YfP4dl4",
+  authDomain: "jp-residency-7c40a.firebaseapp.com",
+  databaseURL: "https://jp-residency-7c40a-default-rtdb.firebaseio.com",
+  projectId: "jp-residency-7c40a",
+  storageBucket: "jp-residency-7c40a.appspot.com",
+  messagingSenderId: "509355957860",
+  appId: "1:509355957860:web:aa4b3353966dd39f62c971"
+};
+
+const app = initializeApp(firebaseConfig);
+const db = getDatabase();
+const storage = getStorage();
+
+let currentReg = '';
+let isOwner = false;
+
+function showPage(id){
+  document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+  document.getElementById(id).classList.add('active');
+}
+
+async function submitRegistration(){
+  const regNum = Math.floor(1000 + Math.random()*9000).toString();
+  currentReg = regNum;
+  const fullName = document.getElementById('fullName').value.toUpperCase();
+  const gender = document.getElementById('gender').value;
+  const phone = document.getElementById('phone').value;
+  const email = document.getElementById('email').value;
+  const address = document.getElementById('address').value;
+  const idType = document.getElementById('idType').value;
+  const idNumber = document.getElementById('idNumber').value;
+  const dateOfLiving = document.getElementById('dateOfLiving').value;
+  const guests = document.getElementById('guests').value;
+  const rent = document.getElementById('rent').value;
+  const advance = document.getElementById('advance').value;
+  const meter = document.getElementById('meter').value;
+
+  // Upload Aadhaar
+  const aadhaarFile = document.getElementById('aadhaarUpload').files[0];
+  const signatureFile = document.getElementById('signatureUpload').files[0];
+  let aadhaarURL = '', signatureURL = '';
+  if(aadhaarFile){
+    const aadRef = sref(storage, `users/${regNum}/aadhaar`);
+    await uploadBytes(aadRef, aadhaarFile);
+    aadhaarURL = await getDownloadURL(aadRef);
+  }
+  if(signatureFile){
+    const sigRef = sref(storage, `users/${regNum}/signature`);
+    await uploadBytes(sigRef, signatureFile);
+    signatureURL = await getDownloadURL(sigRef);
+  }
+
+  await set(ref(db, 'users/' + regNum), {
+    fullName, gender, phone, email, address,
+    idType, idNumber, dateOfLiving, guests,
+    rent, advance, meter, aadhaarURL, signatureURL
+  });
+
+  document.getElementById('welcomeUser').innerText = `WELCOME MR. ${fullName} TO JP RESIDENCY`;
+  document.getElementById('regNumber').innerText = regNum;
+  showPage('registrationConfirm');
+}
+
+async function savePassword(){
+  const pwd = document.getElementById('setPassword').value;
+  await update(ref(db, 'users/' + currentReg), { password: pwd });
+  alert('Details submitted to owner!');
+  showPage('homePage');
+}
+
+async function loginUser(){
+  const reg = document.getElementById('loginReg').value;
+  const pwd = document.getElementById('loginPass').value;
+  const snapshot = await get(child(ref(db), 'users/' + reg));
+  if(snapshot.exists()){
+    const data = snapshot.val();
+    if(pwd === data.password){
+      isOwner = false;
+      showUserDashboard(data, false);
+    } else if(pwd === 'AMS'){
+      isOwner = true;
+      showUserDashboard(data, true);
+    } else { alert('Incorrect password'); }
+  } else { alert('Registration not found'); }
+}
+
+async function ownerLogin(){
+  const pwd = document.getElementById('ownerPass').value;
+if(pwd === 'AMS'){
+    isOwner = true;
+    document.getElementById('allUsers').style.display = 'block';
+    const usersSnapshot = await get(ref(db, 'users/'));
+    let html = '';
+    if(usersSnapshot.exists()){
+        const users = usersSnapshot.val();
+        for(const reg in users){
+            html += `<h4>Reg No: ${reg} - ${users[reg].fullName}</h4>`;
+            html += `<button onclick="showUserDashboard(users['${reg}'], true)">View & Edit</button><hr>`;
+        }
+    } else { html = '<p>No users found</p>'; }
+    document.getElementById('userDetails').innerHTML = html;
+    showPage('ownerLogin');
+} else { alert('Incorrect Owner Password'); }
+}
+
+function showUserDashboard(data, ownerView){
+    document.getElementById('userDashboard').style.display = 'block';
+    let detailsHTML = `
+    <p><strong>Full Name:</strong> ${data.fullName}</p>
+    <p><strong>Gender:</strong> ${data.gender}</p>
+    <p><strong>Mobile:</strong> ${data.phone}</p>
+    <p><strong>Email:</strong> ${data.email}</p>
+    <p><strong>Address:</strong> ${data.address}</p>
+    <p><strong>ID Type:</strong> ${data.idType}</p>
+    <p><strong>ID Number:</strong> ${data.idNumber}</p>
+    <p><strong>Date of Living:</strong> ${data.dateOfLiving}</p>
+    <p><strong>No. of Guests:</strong> ${data.guests}</p>
+    <p><strong>Rent per Month:</strong> ${data.rent}</p>
+    <p><strong>Advance Paid:</strong> ${data.advance}</p>
+    <p><strong>Previous Meter Reading:</strong> ${data.meter}</p>
+    <p><strong>Aadhaar:</strong><br><img src="${data.aadhaarURL}" alt="Aadhaar"></p>
+    <p><strong>Signature:</strong><br><img src="${data.signatureURL}" alt="Signature"></p>
+    `;
+    document.getElementById('userDetails').innerHTML = detailsHTML;
+
+    // Populate payments table
+    const tbody = document.querySelector('#paymentsTable tbody');
+    tbody.innerHTML = '';
+    const months = ['January','February','March','April','May','June','July','August','September','October','November','December'];
+    months.forEach(m=>{
+        let row = document.createElement('tr');
+        row.innerHTML = `<td>${m}</td><td>${data.rent}</td><td contenteditable="${ownerView}">${ownerView ? 'Pending' : 'Pending'}</td>`;
+        tbody.appendChild(row);
+    });
+    document.getElementById('updateBtn').style.display = ownerView ? 'block' : 'none';
+    showPage('alreadyRegistered');
+}
+
+async function updatePayments(){
+    const rows = document.querySelectorAll('#paymentsTable tbody tr');
+    const statusArr = [];
+    rows.forEach(r => statusArr.push(r.cells[2].innerText));
+    await update(ref(db, 'users/' + document.getElementById('loginReg').value), { paymentStatus: statusArr });
+    alert('Payments updated for all logins!');
+}
+</script>
+</body>
+</html>
